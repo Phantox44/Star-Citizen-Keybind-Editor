@@ -1,0 +1,72 @@
+{
+  "name": "star-citizen-keybind-editor",
+  "version": "0.3.1",
+  "description": "A cross-platform desktop editor for Star Citizen keybinding profiles.",
+  "author": "Community project (AI-assisted implementation)",
+  "license": "MIT",
+  "private": false,
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder",
+    "dist:linux": "electron-builder --linux AppImage deb",
+    "dist:windows": "electron-builder --win nsis portable",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/lib/actionmaps.mjs && node --check src/lib/file-safety.js && node --check tools/build-game-data.js && node --check src/lib/game-install.js",
+    "test": "node --test",
+    "install:linux": "bash ./install.sh",
+    "build:windows": "cmd /c build-windows.bat"
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "org.community.star-citizen-keybind-editor",
+    "productName": "Star Citizen Keybind Editor",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "src/**/*",
+      "package.json",
+      "README.md",
+      "LICENSE",
+      "docs/**/*",
+      "CONTRIBUTING.md",
+      "CHANGELOG.md",
+      "assets/**/*"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Utility",
+      "maintainer": "Community project"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "artifactName": "StarCitizenKeybindEditor-${version}-Portable.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Star Citizen Keybind Editor",
+      "uninstallDisplayName": "Star Citizen Keybind Editor",
+      "artifactName": "StarCitizenKeybindEditor-${version}-Setup.${ext}"
+    },
+    "extraResources": [
+      {
+        "from": "data/game-data.json",
+        "to": "data/game-data.json"
+      }
+    ]
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

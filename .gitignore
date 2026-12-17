@@ -1,0 +1,9 @@
+node_modules/
+release/
+dist/
+.DS_Store
+*.log
+# Game data is generated from each user's own Star Citizen installation.
+# The local copy is included in this development bundle for testing, but should
+# not be committed to a public repository without checking redistribution rights.
+data/game-data.json

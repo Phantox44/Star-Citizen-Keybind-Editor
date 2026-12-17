@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none';" />
+  <title>Star Citizen Keybind Editor</title>
+  <link rel="stylesheet" href="./styles/app.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Global file/profile actions remain available regardless of the active device tab. -->
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark">SC</div>
+        <div>
+          <div class="brand-title">Keybind Editor</div>
+          <div class="brand-subtitle">Star Citizen profile manager</div>
+        </div>
+      </div>
+      <div class="toolbar-actions">
+        <button id="open-file-button" class="button button-secondary">Open config</button>
+        <label class="profile-label" for="profile-select">Profile</label>
+        <select id="profile-select" class="toolbar-select" aria-label="Active profile"></select>
+        <button id="new-profile-button" class="button button-secondary">New</button>
+        <button id="rename-profile-button" class="button button-secondary" title="Rename the selected local profile">Rename</button>
+        <button id="delete-profile-button" class="button button-danger-quiet" title="Delete the selected local profile">Delete</button>
+        <button id="export-profile-button" class="button button-secondary">Export</button>
+        <button id="import-profile-button" class="button button-secondary">Import</button>
+        <label class="profile-label" for="theme-select">Theme</label>
+        <select id="theme-select" class="toolbar-select" aria-label="Color theme">
+          <option value="blue">Blue</option>
+          <option value="dark">Dark</option>
+        </select>
+        <label class="profile-label" for="game-channel-select">Channel</label>
+        <select id="game-channel-select" class="toolbar-select" aria-label="Star Citizen channel">
+          <option value="LIVE">LIVE</option>
+          <option value="PTU">PTU</option>
+        </select>
+        <button id="choose-game-dir-button" class="button button-secondary" title="Locate your Star Citizen installation">Game folder</button>
+        <button id="load-channel-button" class="button button-secondary" title="Load keybindings from the selected channel">Load channel</button>
+        <button id="save-channel-button" class="button button-secondary" title="Save keybindings to the selected channel">Save to channel</button>
+        <button id="save-button" class="button button-primary">Save</button>
+      </div>
+    </header>
+
+    <!-- Main editor workspace: action list on the left, physical keyboard on the right. -->
+    <main class="main-layout">
+      <section class="workspace">
+        <div class="device-tabs" role="tablist" aria-label="Input device">
+          <button class="device-tab active" data-device="keyboard" role="tab" aria-selected="true">Keyboard &amp; Mouse</button>
+          <button class="device-tab" data-device="gamepad" role="tab" aria-selected="false">Gamepad</button>
+          <button class="device-tab" data-device="joystick" role="tab" aria-selected="false">Joystick</button>
+        </div>
+
+        <section class="filter-bar" aria-label="Action filters">
+          <div class="filter-group">
+            <label for="category-filter">Context</label>
+            <select id="category-filter">
+              <option value="all">All contexts</option>
+              <option value="on-foot">On foot</option>
+              <option value="ground">Ground vehicle</option>
+              <option value="ship">Ship</option>
+            </select>
+          </div>
+          <div class="filter-group">
+            <label for="binding-filter">Bindings</label>
+            <select id="binding-filter">
+              <option value="all">All</option>
+              <option value="bound">Bound</option>
+              <option value="blank">Blank</option>
+            </select>
+          </div>
+          <label class="check-filter"><input id="duplicates-filter" type="checkbox" /> Duplicates only</label>
+          <div class="search-box">
+            <span class="search-symbol">⌕</span>
+            <input id="search-input" type="text" placeholder="Search actions or bindings…" autocomplete="off" />
+            <button id="clear-search-button" class="icon-button" title="Clear search" aria-label="Clear search">×</button>
+          </div>
+        </section>
+
+        <div class="content-grid">
+          <section class="action-panel panel">
+            <div class="panel-heading">
+              <div>
+                <h1>Actions</h1>
+                <p id="action-count" class="muted">Loading game data…</p>
+              </div>
+              <span id="dirty-indicator" class="dirty-indicator">Saved</span>
+            </div>
+            <div id="action-list" class="action-list" aria-live="polite"></div>
+          </section>
+
+          <div id="workspace-resize-handle" class="workspace-resize-handle" role="separator" aria-orientation="vertical" aria-label="Resize keyboard panel"></div>
+          <aside class="keyboard-panel panel" id="keyboard-panel">
+            <div class="panel-heading">
+              <div>
+                <h2>Keyboard map</h2>
+                <p class="muted">Select a key to inspect its assignments.</p>
+              </div>
+              <select id="keyboard-layout-select" class="small-select" aria-label="Keyboard layout">
+                <option value="qwertz">German QWERTZ</option>
+                <option value="qwerty">US QWERTY</option>
+              </select>
+            </div>
+            <div id="keyboard-map" class="keyboard-map"></div>
+            <div class="keyboard-legend">
+              <span><i class="legend-dot"></i> Bound</span>
+              <span><i class="legend-dot duplicate"></i> Duplicate</span>
+              <span><i class="legend-dot selected"></i> Selected</span>
+            </div>
+            <div id="inspector-resize-handle" class="inspector-resize-handle" role="separator" aria-orientation="horizontal" aria-label="Resize assignment list"></div>
+            <div id="key-inspector" class="key-inspector">
+              <div class="empty-inspector">Select a key on the keyboard map.</div>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="status-message">Ready</span>
+      <span id="game-directory-path" title="Selected Star Citizen channel">Game folder not detected</span>
+      <span id="config-path">No configuration file opened</span>
+    </footer>
+  </div>
+
+  <!-- Binding editor dialog shared by keyboard, mouse, gamepad, and joystick tabs. -->
+  <dialog id="binding-dialog" class="modal-dialog">
+    <form method="dialog" id="binding-form" class="modal-card">
+      <div class="modal-heading">
+        <div>
+          <p class="eyebrow">EDIT BINDING</p>
+          <h2 id="binding-dialog-title">Change binding</h2>
+          <p id="binding-dialog-description" class="muted"></p>
+        </div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
+      </div>
+      <div class="modal-content">
+        <div id="binding-capture-area" class="capture-area" role="button" tabindex="0" aria-label="Click to enable keyboard or mouse input capture">
+          <strong id="capture-value">Waiting for input…</strong>
+          <span id="capture-hint" class="muted">Press a key, mouse button, or choose a control below.</span>
+        </div>
+        <div id="manual-control-area" class="manual-control-area">
+          <label for="control-select">Or select a control</label>
+          <select id="control-select"></select>
+          <div id="joystick-instance-row" class="instance-row hidden">
+            <label for="joystick-instance">Joystick number</label>
+            <select id="joystick-instance">
+              <option value="1">Joystick 1</option><option value="2">Joystick 2</option>
+              <option value="3">Joystick 3</option><option value="4">Joystick 4</option>
+              <option value="5">Joystick 5</option><option value="6">Joystick 6</option>
+              <option value="7">Joystick 7</option><option value="8">Joystick 8</option>
+            </select>
+          </div>
+        </div>
+        <label class="double-tap-option"><input id="double-tap-checkbox" type="checkbox" /> Double-tap activation</label>
+      </div>
+      <div class="modal-actions">
+        <button type="button" id="clear-binding-button" class="button button-danger-quiet">Clear binding</button>
+        <div class="modal-actions-right">
+          <button type="button" class="button button-secondary cancel-dialog">Cancel</button>
+          <button type="submit" id="apply-binding-button" class="button button-primary">Apply</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- New profile flow supports copying the current profile or explicit empty overrides. -->
+  <dialog id="new-profile-dialog" class="modal-dialog compact-dialog">
+    <form method="dialog" id="new-profile-form" class="modal-card">
+      <div class="modal-heading">
+        <div><p class="eyebrow">PROFILE</p><h2>Create a profile</h2></div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
+      </div>
+      <div class="modal-content">
+        <label for="new-profile-name">Profile name</label>
+        <input id="new-profile-name" type="text" maxlength="60" placeholder="e.g. HOSAS" required />
+        <fieldset class="profile-mode-options">
+          <legend>Initial bindings</legend>
+          <label><input type="radio" name="profile-mode" value="copy" checked /> Copy the current profile</label>
+          <label><input type="radio" name="profile-mode" value="empty" /> Start with no bindings</label>
+        </fieldset>
+        <p class="muted small-note">The new profile is stored locally in the app. It does not overwrite your Star Citizen configuration until you save it.</p>
+      </div>
+      <div class="modal-actions">
+        <span></span>
+        <div class="modal-actions-right">
+          <button type="button" class="button button-secondary cancel-dialog">Cancel</button>
+          <button type="submit" class="button button-primary">Create profile</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Searchable picker used by the keyboard map's + Add action control. -->
+  <dialog id="action-picker-dialog" class="modal-dialog compact-dialog">
+    <div class="modal-card">
+      <div class="modal-heading">
+        <div><p class="eyebrow">KEYBOARD MAP</p><h2>Add an action</h2><p class="muted">Choose an action to bind to the selected physical key.</p></div>
+        <button type="button" class="icon-button close-dialog" aria-label="Close">×</button>
+      </div>
+      <div class="modal-content">
+        <label for="action-picker-search">Search actions</label>
+        <input id="action-picker-search" type="text" placeholder="Search by action or group…" autocomplete="off" />
+        <div id="action-picker-results" class="action-picker-results"></div>
+      </div>
+      <div class="modal-actions"><span></span><button type="button" class="button button-secondary cancel-dialog">Cancel</button></div>
+    </div>
+  </dialog>
+
+  <script src="./renderer.js" type="module"></script>
+</body>
+</html>
