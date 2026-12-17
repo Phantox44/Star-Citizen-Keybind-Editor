@@ -2,6 +2,7 @@ const { app, BrowserWindow, dialog, ipcMain, shell } = require('electron');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { assertValidConfigText, writeConfigFile, writeNewConfigFile } = require('./lib/file-safety');
+const { describeError, describeGameDataError } = require('./lib/error-messages');
 const { resolveGameDirectory, normalizeInstallRoot, findActionmapsFile, getDefaultActionmapsPath, detectGameInstall, getProfilesRoot } = require('./lib/game-install');
 
 let mainWindow;
@@ -20,6 +21,9 @@ async function readProfileStore() {
     return Array.isArray(parsed.profiles) ? parsed : { profiles: [], activeProfileId: null };
   } catch (error) {
     if (error.code === 'ENOENT') return { profiles: [], activeProfileId: null };
+    if (error instanceof SyntaxError) {
+      throw new Error(`Your saved editor profiles are damaged and cannot be read:\n${getProfileStorePath()}\n\nThe file has not been changed. Move it somewhere safe and restart the editor to start with a new profile list.`);
+    }
     throw error;
   }
 }
@@ -56,7 +60,7 @@ async function chooseGameInstall(channel = 'LIVE') {
   const selectedChannel = ['LIVE', 'PTU'].includes(selectedFolderName) ? selectedFolderName : channel;
   const installRoot = normalizeInstallRoot(selectedPath);
   const gameDirectory = await resolveGameDirectory(selectedPath, selectedChannel);
-  if (!gameDirectory) throw new Error(`The selected folder does not contain the ${selectedChannel} channel with a Data directory. Select the installation root or the ${selectedChannel} folder.`);
+  if (!gameDirectory) throw new Error(`No ${selectedChannel} installation was found in:\n${selectedPath}\n\nSelect the StarCitizen folder that contains ${selectedChannel}, or the ${selectedChannel} folder itself. It must contain Data.p4k or a Data folder.`);
   const actionmapsPath = await findActionmapsFile(gameDirectory);
   return { installRoot, gameDirectory, channel: selectedChannel, actionmapsPath, xmlText: actionmapsPath ? await fs.readFile(actionmapsPath, 'utf8') : null };
 }
@@ -87,6 +91,20 @@ async function importProfile() {
   });
   if (result.canceled || !result.filePaths[0]) return { canceled: true };
   return { filePath: result.filePaths[0], content: await fs.readFile(result.filePaths[0], 'utf8') };
+}
+
+/** Ask for an existing actionmaps.xml file and read it without changing it. */
+async function openConfigWithDialog() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: 'Open Star Citizen keybindings',
+    properties: ['openFile'],
+    filters: [
+      { name: 'Star Citizen actionmaps', extensions: ['xml'] },
+      { name: 'All files', extensions: ['*'] },
+    ],
+  });
+  if (result.canceled || !result.filePaths[0]) return { canceled: true };
+  return { filePath: result.filePaths[0], xmlText: await fs.readFile(result.filePaths[0], 'utf8') };
 }
 
 /** Ask the user for a destination and apply the correct backup policy. */
@@ -142,41 +160,57 @@ function createWindow() {
   });
 }
 
-ipcMain.handle('game-data:load', async () => {
+/** Register an IPC handler whose file errors reach the user in plain words. */
+function handle(channel, listener) {
+  ipcMain.handle(channel, async (...args) => {
+    try {
+      return await listener(...args);
+    } catch (error) {
+      console.error(`${channel} failed:`, error);
+      throw new Error(describeError(error));
+    }
+  });
+}
+
+handle('game-data:load', async () => {
   const gameDataPath = app.isPackaged
     ? path.join(process.resourcesPath, 'data', 'game-data.json')
     : path.join(app.getAppPath(), 'data', 'game-data.json');
-  const raw = await fs.readFile(gameDataPath, 'utf8');
-  return JSON.parse(raw);
+  try {
+    return JSON.parse(await fs.readFile(gameDataPath, 'utf8'));
+  } catch (error) {
+    throw new Error(describeGameDataError(error, gameDataPath));
+  }
 });
 
-ipcMain.handle('config:save', async (_event, { filePath, xmlText }) => {
+handle('config:open', async () => openConfigWithDialog());
+handle('config:save', async (_event, { filePath, xmlText }) => {
   if (!filePath) return saveConfigWithDialog(xmlText);
   return writeConfigFile(filePath, xmlText);
 });
 
-ipcMain.handle('config:save-as', async (_event, { xmlText, suggestedPath }) => {
+handle('config:save-as', async (_event, { xmlText, suggestedPath }) => {
   return saveConfigWithDialog(xmlText, suggestedPath);
 });
 
-ipcMain.handle('profiles:load', async () => readProfileStore());
-ipcMain.handle('profiles:save', async (_event, store) => writeProfileStore(store));
-ipcMain.handle('profiles:export', async (_event, profile) => exportProfile(profile));
-ipcMain.handle('profiles:import', async () => importProfile());
-ipcMain.handle('game:detect', async (_event, channel = 'LIVE') => {
+handle('profiles:load', async () => readProfileStore());
+handle('profiles:save', async (_event, store) => writeProfileStore(store));
+handle('profiles:export', async (_event, profile) => exportProfile(profile));
+handle('profiles:import', async () => importProfile());
+handle('game:detect', async (_event, channel = 'LIVE') => {
   const result = await detectGameInstall(channel);
   return { ...result, xmlText: result.actionmapsPath ? await fs.readFile(result.actionmapsPath, 'utf8') : null };
 });
-ipcMain.handle('game:resolve', async (_event, { installRoot, channel }) => {
+handle('game:resolve', async (_event, { installRoot, channel }) => {
   const gameDirectory = await resolveGameDirectory(installRoot, channel);
   const actionmapsPath = gameDirectory ? await findActionmapsFile(gameDirectory) : null;
   return { installRoot: normalizeInstallRoot(installRoot), gameDirectory, channel, actionmapsPath, xmlText: actionmapsPath ? await fs.readFile(actionmapsPath, 'utf8') : null };
 });
-ipcMain.handle('game:choose', async (_event, channel = 'LIVE') => chooseGameInstall(channel));
-ipcMain.handle('game:save-channel', async (_event, { gameDirectory, channel, targetPath, xmlText }) => {
+handle('game:choose', async (_event, channel = 'LIVE') => chooseGameInstall(channel));
+handle('game:save-channel', async (_event, { gameDirectory, channel, targetPath, xmlText }) => {
   assertValidConfigText(xmlText);
   if (!gameDirectory || !(await resolveGameDirectory(gameDirectory, channel))) {
-    throw new Error('The selected Star Citizen channel is no longer available. Re-select the game folder.');
+    throw new Error(`The ${channel} folder could not be found. It may have been moved or uninstalled. Use Game folder to select it again.`);
   }
   const profilesRoot = path.resolve(getProfilesRoot(gameDirectory));
   let destination = getDefaultActionmapsPath(gameDirectory);

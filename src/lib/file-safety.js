@@ -3,10 +3,10 @@ const fs = require('node:fs/promises');
 /** Refuse empty or obviously incomplete XML before touching a user file. */
 function assertValidConfigText(xmlText) {
   if (typeof xmlText !== 'string' || !xmlText.trim()) {
-    throw new Error('Refusing to save an empty configuration document.');
+    throw new Error('Nothing was saved because the keybinding profile is empty.');
   }
   if (!/<ActionMaps(?:\s|>)/.test(xmlText) || !/<\/ActionMaps\s*>/.test(xmlText)) {
-    throw new Error('Refusing to save: the document does not contain a complete ActionMaps root element.');
+    throw new Error('Nothing was saved because the keybinding profile is incomplete (its ActionMaps section is missing or cut off).');
   }
 }
 

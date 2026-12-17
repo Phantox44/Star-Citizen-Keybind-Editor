@@ -17,6 +17,9 @@ const $$ = (selector) => Array.from(document.querySelectorAll(selector));
 
 const state = {
   gameData: null,
+  // Set only after the game data and saved profiles have both loaded.
+  ready: false,
+  startupError: '',
   profiles: [],
   activeProfileId: null,
   installRoot: null,
@@ -137,7 +140,7 @@ function markDirty() {
     profile.needsSave = true;
   }
   renderDirtyIndicator();
-  persistProfiles().catch((error) => updateStatus(`Could not save local profile data: ${error.message}`));
+  persistProfiles().catch((error) => updateStatus(`Could not save your changes in the editor: ${errorText(error)}`));
 }
 
 /** Mark the active profile as written to its Star Citizen configuration file. */
@@ -148,8 +151,17 @@ function markSaved() {
   renderDirtyIndicator();
 }
 
+/**
+ * Stop actions that need a completed startup. Without this, a failed startup
+ * would replace the user's saved profiles with the empty in-memory list.
+ */
+function assertReady() {
+  if (!state.ready) throw new Error(state.startupError || 'The editor is still loading. Try again in a moment.');
+}
+
 /** Store profile XML and metadata in Electron's application-data directory. */
 async function persistProfiles() {
+  assertReady();
   const store = {
     profiles: state.profiles.map(({ id, name, xmlText, filePath, needsSave }) => ({ id, name, xmlText, filePath: filePath || null, needsSave: Boolean(needsSave) })),
     activeProfileId: state.activeProfileId,
@@ -164,6 +176,7 @@ async function persistProfiles() {
 function activateProfile(profileId) {
   const profile = state.profiles.find((entry) => entry.id === profileId);
   if (!profile) return;
+  assertReady();
 
   state.activeProfileId = profileId;
   state.parsed = parseActionMaps(profile.xmlText);
@@ -173,7 +186,7 @@ function activateProfile(profileId) {
   renderDirtyIndicator();
   renderProfileSelect();
   renderAll();
-  persistProfiles().catch((error) => updateStatus(`Could not save profile list: ${error.message}`));
+  persistProfiles().catch((error) => updateStatus(`Could not save your profile list: ${errorText(error)}`));
 }
 
 /** Rebuild the profile selector from the locally stored profile records. */
@@ -244,14 +257,20 @@ async function exportActiveProfile() {
 /** Import either this editor's portable profile format or a plain actionmaps XML. */
 async function importProfileFromFile() {
   try {
+    assertReady();
     const result = await window.keybindApp.importProfile();
     if (result.canceled) return;
     let name;
     let xmlText = result.content;
     if (result.filePath.toLowerCase().endsWith('.json')) {
-      const payload = JSON.parse(result.content);
-      if (payload.format !== 'star-citizen-keybind-editor-profile' || payload.schemaVersion !== 1 || typeof payload.xmlText !== 'string') {
-        throw new Error('This JSON file is not a supported Star Citizen Keybind Editor profile.');
+      let payload;
+      try {
+        payload = JSON.parse(result.content);
+      } catch {
+        throw new Error('This JSON file is damaged and cannot be read. Export the profile again and import the new file.');
+      }
+      if (payload?.format !== 'star-citizen-keybind-editor-profile' || payload.schemaVersion !== 1 || typeof payload.xmlText !== 'string') {
+        throw new Error('This JSON file was not exported by this editor, or it comes from an unsupported version.');
       }
       name = typeof payload.name === 'string' ? payload.name.trim() : '';
       xmlText = payload.xmlText;
@@ -309,6 +328,7 @@ async function openConfigAtPath(filePath, xmlText) {
 /** Let users manually select a custom installation root or channel folder. */
 async function chooseGameDirectory() {
   try {
+    assertReady();
     const result = await window.keybindApp.chooseGameInstall(state.gameChannel);
     if (result.canceled) return;
     await setGameSelection(result.installRoot, result.gameDirectory, result.channel, result.actionmapsPath, result.xmlText);
@@ -337,11 +357,15 @@ async function detectGameDirectory(savedInstallRoot = null, savedChannel = 'LIVE
     else if (!state.gameDirectory) updateStatus(`${state.gameChannel} was not found in the selected installation. Choose the other channel or check the game folder.`);
     else updateStatus(`${state.gameChannel} installation detected. No actionmaps.xml was found yet.`);
     await persistProfiles();
-  } catch (error) { updateStatus(`Game installation detection failed: ${error.message}`); }
+  } catch (error) { updateStatus(`Could not check for a Star Citizen installation: ${errorText(error)}`); }
 }
 
 /** Change the channel target without automatically loading or overwriting data. */
 async function changeGameChannel(channel) {
+  if (!state.ready) {
+    $('#game-channel-select').value = state.gameChannel;
+    return showError('Could not change the channel', new Error(state.startupError || 'The editor is still loading. Try again in a moment.'));
+  }
   state.gameChannel = channel === 'PTU' ? 'PTU' : 'LIVE';
   if (!state.installRoot) {
     state.gameDirectory = null;
@@ -368,7 +392,7 @@ async function loadSelectedChannel() {
   try {
     const result = await window.keybindApp.resolveGameInstall({ installRoot: state.installRoot, channel: state.gameChannel });
     state.gameDirectory = result.gameDirectory || null;
-    if (!result.gameDirectory) throw new Error(`${state.gameChannel} was not found in the selected installation.`);
+    if (!result.gameDirectory) throw new Error(`${state.gameChannel} was not found in ${state.installRoot}. Choose the other channel, or use Game folder to select a different installation.`);
     if (!result.actionmapsPath || typeof result.xmlText !== 'string') {
       updateStatus(`No keybinding file exists in ${state.gameChannel} yet. You can create one with Save to channel.`);
       return;
@@ -1069,6 +1093,7 @@ function applyPendingBinding(clear = false) {
 /** Open and import an existing actionmaps.xml file without modifying it. */
 async function openConfigFile() {
   try {
+    assertReady();
     const result = await window.keybindApp.openConfig();
     if (result.canceled) return;
     const parsed = parseActionMaps(result.xmlText);
@@ -1119,10 +1144,16 @@ async function saveCurrentProfile(saveAs = false) {
   }
 }
 
+/** Remove the technical prefix Electron adds to errors from the main process. */
+function errorText(error) {
+  return error.message.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '');
+}
+
 /** Present an operation failure and retain its message in the status bar. */
 function showError(title, error) {
-  updateStatus(`${title}: ${error.message}`);
-  window.alert(`${title}\n\n${error.message}`);
+  const message = errorText(error);
+  updateStatus(`${title}: ${message.replace(/\s*\n+\s*/g, ' ')}`);
+  window.alert(`${title}\n\n${message}`);
 }
 
 /** Create a copy or an explicitly unbound profile from the dialog selection. */
@@ -1135,6 +1166,7 @@ function createNewProfile(event) {
   let xmlText = active?.xmlText || starterXml;
 
   try {
+    assertReady();
     if (mode === 'empty') xmlText = createEmptyProfile(xmlText, state.gameData, name);
     else {
       const parsed = parseActionMaps(xmlText);
@@ -1315,6 +1347,7 @@ async function initialize() {
     state.gameData = await window.keybindApp.loadGameData();
     const store = await window.keybindApp.loadProfiles();
     state.profiles = Array.isArray(store.profiles) ? store.profiles : [];
+    state.ready = true;
     // Only trust the new explicit installRoot field. Older releases also stored
     // paths discovered through broad heuristics, so carrying those forward could
     // silently retain a custom location the user never selected.
@@ -1337,7 +1370,8 @@ async function initialize() {
     await detectGameDirectory(state.installRoot, state.gameChannel);
     updateStatus(`Loaded ${state.gameData.actions.length.toLocaleString()} actions in ${state.gameData.maps.length} groups`);
   } catch (error) {
-    showError('Application initialization failed', error);
+    state.startupError ||= errorText(error);
+    showError('The editor could not finish loading', error);
   }
 }
 

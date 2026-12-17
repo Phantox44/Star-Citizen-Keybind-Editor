@@ -67,7 +67,27 @@ Build artifacts are written to `release/`. Linux and Windows packaging are also 
 
 The editor reads a generated `data/game-data.json` file. At startup it checks only the standard RSI Launcher installation location for the current operating system. It does not search Steam libraries or guess custom drive layouts. If the installation is elsewhere, use **Game folder** and select either the shared installation root or the desired `LIVE`/`PTU` channel folder. Choose **LIVE** or **PTU** explicitly in the Channel selector. **Load channel** reads the selected channel's existing keybindings; **Save to channel** writes the active profile to its existing profile file when that file belongs to the selected channel; otherwise it writes to that channel's default `USER/client/0/Profiles/default/actionmaps.xml`. Existing files receive a timestamped backup before replacement. The selected location and channel are remembered locally. **Open config** and **Save** remain available for manually chosen XML paths. This file is based on the user's own extracted Star Citizen data and is intentionally ignored by Git by default because it contains game-derived names and action metadata.
 
-The included generator is `tools/build-game-data.js`. It expects this folder structure from an extraction of the user's own game files:
+### Build or update the file
+
+Close Star Citizen, then run the script for your system with the path to your `StarCitizen`, `LIVE`, or `PTU` folder. Run it again after a game patch that changes the controls.
+
+Windows (you can also drag the game folder onto the file):
+
+```bat
+tools\update-game-data.bat "D:\path\to\StarCitizen"
+```
+
+Linux:
+
+```sh
+sh tools/update-game-data.sh "/path/to/StarCitizen"
+```
+
+Leave the path out to use the standard RSI Launcher location. Add `--channel PTU` for PTU. The script needs Node.js 22.15 or newer. It opens `Data.p4k` read-only, takes only the three files listed below, and keeps the existing `game-data.json` if anything fails.
+
+### Build from files you extracted yourself
+
+If the script cannot read the archive, extract the files with another tool. The generator `tools/build-game-data.js` expects this folder structure from an extraction of the user's own game files:
 
 ```text
 extracted-folder/
@@ -112,6 +132,7 @@ src/
 data/
   game-data.json          Locally generated game action and key metadata
  tools/
+  update-game-data.*      Builds or updates game-data.json from a game install
   build-game-data.js      CryXmlB and localization data generator
 ```
 

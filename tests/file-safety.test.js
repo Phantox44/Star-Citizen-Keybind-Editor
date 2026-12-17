@@ -39,7 +39,7 @@ test('invalid XML is rejected without changing the existing file', async (t) => 
   const originalXml = '<?xml version="1.0"?><ActionMaps><ActionProfiles /></ActionMaps>';
   await fs.writeFile(filePath, originalXml, 'utf8');
 
-  await assert.rejects(() => writeConfigFile(filePath, '<ActionMaps>broken'), /complete ActionMaps root/);
+  await assert.rejects(() => writeConfigFile(filePath, '<ActionMaps>broken'), /Nothing was saved because the keybinding profile is incomplete/);
   assert.equal(await fs.readFile(filePath, 'utf8'), originalXml);
 });
 
