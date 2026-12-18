@@ -24,7 +24,7 @@ function describeError(error) {
 
 /** Explain why the generated action list could not be loaded. */
 function describeGameDataError(error, filePath) {
-  const rebuild = 'Build it from your own Star Citizen files with tools/build-game-data.js, then restart the editor. The "Game data" section of the README has the steps.';
+  const rebuild = 'Build it from your own Star Citizen install with tools/update-game-data.bat (Windows) or tools/update-game-data.sh (Linux), then restart the editor. The "Game data" section of the README has the steps.';
   if (error.code === 'ENOENT') {
     return `The Star Citizen action list has not been created yet.\n\nThe editor expects it at:\n${filePath}\n\nChoosing a game folder does not create this file. ${rebuild}`;
   }
