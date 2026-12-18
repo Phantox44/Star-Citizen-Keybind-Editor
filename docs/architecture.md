@@ -12,7 +12,7 @@ Keep `contextIsolation: true`, `nodeIntegration: false`, and the sandbox enabled
 
 ## Game metadata
 
-`data/game-data.json` is generated from the user's local game extraction by `tools/build-game-data.js`. It contains:
+`data/game-data.json` is generated from the user's own game files. `tools/update-game-data.js` (run through `update-game-data.bat` or `update-game-data.sh`) reads the three source files straight from `Data.p4k` with `tools/lib/p4k.js`, or from an extracted folder, and passes them to `tools/build-game-data.js`. It also records the game version and lists added and removed actions. It contains:
 
 - action map identifiers and localized names;
 - action identifiers, labels, descriptions, and default bindings;

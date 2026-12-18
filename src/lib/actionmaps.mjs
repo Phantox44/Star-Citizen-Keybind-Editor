@@ -19,17 +19,19 @@ export function parseActionMaps(xmlText) {
   const parserError = document.querySelector('parsererror');
 
   if (parserError) {
-    throw new Error(`The selected file is not valid XML: ${parserError.textContent.trim()}`);
+    // Chromium wraps the useful line in text about rendering a web page.
+    const detail = parserError.textContent.match(/error on line \d+ at column \d+/i)?.[0] || 'unreadable content';
+    throw new Error(`This file is damaged or is not an XML file (${detail}).`);
   }
 
   const root = document.documentElement;
   if (!root || root.tagName !== 'ActionMaps') {
-    throw new Error('This does not look like a Star Citizen actionmaps.xml file (missing ActionMaps root).');
+    throw new Error('This is not a Star Citizen keybinding file. Select an actionmaps.xml file.');
   }
 
   const profile = Array.from(root.children).find((node) => node.tagName === 'ActionProfiles') || null;
   if (!profile) {
-    throw new Error('The XML file does not contain an ActionProfiles element.');
+    throw new Error('This actionmaps.xml file does not contain a keybinding profile (its ActionProfiles section is missing).');
   }
 
   return { document, root, profile };

@@ -11,7 +11,7 @@
     "dist": "electron-builder",
     "dist:linux": "electron-builder --linux AppImage deb",
     "dist:windows": "electron-builder --win nsis portable",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/lib/actionmaps.mjs && node --check src/lib/file-safety.js && node --check tools/build-game-data.js && node --check src/lib/game-install.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer.js && node --check src/lib/actionmaps.mjs && node --check src/lib/file-safety.js && node --check src/lib/error-messages.js && node --check tools/build-game-data.js && node --check tools/lib/p4k.js && node --check tools/update-game-data.js && node --check src/lib/game-install.js",
     "test": "node --test",
     "install:linux": "bash ./install.sh",
     "build:windows": "cmd /c build-windows.bat"

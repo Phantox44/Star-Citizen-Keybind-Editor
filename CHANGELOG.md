@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Added `tools/update-game-data.bat` (Windows) and `tools/update-game-data.sh` (Linux) to build or update `data/game-data.json` straight from the game's `Data.p4k`. The archive is opened read-only, only three files are read, the game must be closed, and the existing file is kept if anything fails. The script records the game version and lists added and removed actions.
+- **Open config** works again: it called a main-process handler that did not exist.
+- Error messages now say what went wrong and what to do, without Electron's "Error invoking remote method" prefix. This covers missing game data, missing, locked or damaged files, a full disk, a wrong game folder, and damaged imports.
+- After a failed startup, the editor no longer lets you choose a game folder or change channel, which could overwrite your saved profiles with an empty list.
+
 ## 0.3.1
 
 - Removed all Steam-specific discovery and all hard-coded custom-drive paths. Automatic discovery now checks only the standard RSI Launcher install location for the current operating system.
